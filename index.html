@@ -724,10 +724,11 @@ footer a{color:var(--verde)}
         <div class="campo"><label>Qué querés ver</label>
           <select id="rVista">
             <option value="gastos" selected>Reporte de gastos</option>
+            <option value="ingresos">Reporte de ingresos</option>
             <option value="completo">Reporte completo</option>
           </select></div>
 
-        <div class="campo" id="rCatGastoCampo"><label>Categoría de gasto</label>
+        <div class="campo" id="rCatGastoCampo"><label id="rCatGastoLabel">Categoría de gasto</label>
           <select id="rCatGasto">
             <option value="">Todos los gastos</option>
             <option>Planilla</option>
@@ -4372,9 +4373,10 @@ function reporte(){
   const sum=(lista,f)=>lista.filter(f).reduce((s,v)=>s+ +v.monto,0);
   const tIng=sum(mv,v=>v.tipo==='Ingreso'), tEgr=sum(mv,v=>v.tipo==='Egreso'), tRes=tIng-tEgr;
   const vista=document.getElementById('rVista')?.value||'completo';
-  const catGasto=document.getElementById('rCatGasto')?.value||'';
-  const gastos=mv.filter(v=>v.tipo==='Egreso'&&(!catGasto||v.cat===catGasto));
-  const totalGastos=gastos.reduce((s,v)=>s+ +v.monto,0);
+  const catDetalle=document.getElementById('rCatGasto')?.value||'';
+  const tipoDetalle=vista==='ingresos'?'Ingreso':'Egreso';
+  const movimientosDetalle=mv.filter(v=>v.tipo===tipoDetalle&&(!catDetalle||v.cat===catDetalle));
+  const totalDetalle=movimientosDetalle.reduce((s,v)=>s+ +v.monto,0);
   const nDias=diasEntre(P.ini,P.fin);
   /* mismo criterio que el promedio de leche: entre los días que de verdad tienen algo
      anotado, no entre los días del período completo (si no, un mes recién empezado
@@ -4421,59 +4423,61 @@ function reporte(){
   filas.forEach(r=>r.res=r.ing-r.egr);
   const max=Math.max(1,...filas.map(r=>Math.max(r.ing,r.egr)));
 
-  /* Reporte sencillo dedicado a los gastos: muestra exactamente cada salida
-     de dinero, permite escoger una categoría y queda listo para imprimir/PDF. */
-  if(vista==='gastos'){
+  /* Reporte sencillo de ingresos o gastos: muestra cada movimiento,
+     permite escoger una categoría y queda listo para imprimir/PDF. */
+  if(vista==='gastos'||vista==='ingresos'){
+    const esIngreso=vista==='ingresos';
+    const singular=esIngreso?'ingreso':'gasto', plural=esIngreso?'ingresos':'gastos';
     const porCategoria={};
-    gastos.forEach(v=>{const c=v.cat||'Sin categoría';porCategoria[c]=(porCategoria[c]||0)+ +v.monto;});
+    movimientosDetalle.forEach(v=>{const c=v.cat||'Sin categoría';porCategoria[c]=(porCategoria[c]||0)+ +v.monto;});
     const mayor=Object.entries(porCategoria).sort((a,b)=>b[1]-a[1])[0];
-    const promedio=gastos.length?totalGastos/gastos.length:0;
+    const promedio=movimientosDetalle.length?totalDetalle/movimientosDetalle.length:0;
     document.getElementById('repContenido').innerHTML=`
       <div class="card">
-        <h2>Reporte de gastos — ${esc(P.titulo)}</h2>
-        <p class="ayuda">Del ${fecha(P.ini)} al ${fecha(P.fin)} · ${gastos.length} gasto(s)
-          ${catGasto?' · categoría: '+esc(catGasto):' · todas las categorías'} ·
+        <h2>Reporte de ${plural} — ${esc(P.titulo)}</h2>
+        <p class="ayuda">Del ${fecha(P.ini)} al ${fecha(P.fin)} · ${movimientosDetalle.length} ${singular}(s)
+          ${catDetalle?' · categoría: '+esc(catDetalle):' · todas las categorías'} ·
           tipo de cambio C$ ${nf(D.config.tc)} por US$1</p>
 
         <div class="kpis" style="margin:14px 0">
-          <div class="kpi neg"><div class="lbl">Total gastado</div>
-            <div class="val">C$ ${ni(totalGastos)}</div>
-            <div class="sub">US$ ${nf(totalGastos/D.config.tc)}</div></div>
-          <div class="kpi"><div class="lbl">Cantidad de gastos</div>
-            <div class="val">${gastos.length}</div><div class="sub">movimientos registrados</div></div>
-          <div class="kpi"><div class="lbl">Gasto promedio</div>
+          <div class="kpi ${esIngreso?'pos':'neg'}"><div class="lbl">${esIngreso?'Total ingresado':'Total gastado'}</div>
+            <div class="val">C$ ${ni(totalDetalle)}</div>
+            <div class="sub">US$ ${nf(totalDetalle/D.config.tc)}</div></div>
+          <div class="kpi"><div class="lbl">Cantidad de ${plural}</div>
+            <div class="val">${movimientosDetalle.length}</div><div class="sub">movimientos registrados</div></div>
+          <div class="kpi"><div class="lbl">${esIngreso?'Ingreso':'Gasto'} promedio</div>
             <div class="val">C$ ${ni(promedio)}</div><div class="sub">por movimiento</div></div>
           <div class="kpi"><div class="lbl">Mayor categoría</div>
             <div class="val">${mayor?esc(mayor[0]):'—'}</div>
-            <div class="sub">${mayor?'C$ '+nf(mayor[1]):'sin gastos en el período'}</div></div>
+            <div class="sub">${mayor?'C$ '+nf(mayor[1]):'sin '+plural+' en el período'}</div></div>
         </div>
 
         <h3 class="sec">Resumen por categoría</h3>
-        ${gastos.length?`<div class="tabla-cont"><table><thead><tr><th>Categoría</th>
-          <th class="num">C$</th><th class="num">US$</th><th class="num">% del gasto</th>
+        ${movimientosDetalle.length?`<div class="tabla-cont"><table><thead><tr><th>Categoría</th>
+          <th class="num">C$</th><th class="num">US$</th><th class="num">% del total</th>
           <th class="num">Movimientos</th></tr></thead><tbody>`+
           Object.entries(porCategoria).sort((a,b)=>b[1]-a[1]).map(([c,m])=>`<tr>
             <td><strong>${esc(c)}</strong></td><td class="num">${nf(m)}</td>
             <td class="num" style="color:#6b7268">${nf(m/D.config.tc)}</td>
-            <td class="num">${totalGastos?((m/totalGastos)*100).toFixed(1):'0.0'}%</td>
-            <td class="num">${gastos.filter(v=>(v.cat||'Sin categoría')===c).length}</td></tr>`).join('')+
-          `</tbody><tfoot><tr><td>TOTAL</td><td class="num">${nf(totalGastos)}</td>
-            <td class="num">${nf(totalGastos/D.config.tc)}</td><td class="num">100.0%</td>
-            <td class="num">${gastos.length}</td></tr></tfoot></table></div>`:
-          '<p class="vacio">No hay gastos registrados para estas fechas y esta categoría.</p>'}
+            <td class="num">${totalDetalle?((m/totalDetalle)*100).toFixed(1):'0.0'}%</td>
+            <td class="num">${movimientosDetalle.filter(v=>(v.cat||'Sin categoría')===c).length}</td></tr>`).join('')+
+          `</tbody><tfoot><tr><td>TOTAL</td><td class="num">${nf(totalDetalle)}</td>
+            <td class="num">${nf(totalDetalle/D.config.tc)}</td><td class="num">100.0%</td>
+            <td class="num">${movimientosDetalle.length}</td></tr></tfoot></table></div>`:
+          `<p class="vacio">No hay ${plural} registrados para estas fechas y esta categoría.</p>`}
 
-        <h3 class="sec">Detalle de cada gasto</h3>
-        ${gastos.length?`<div class="tabla-cont"><table><thead><tr><th>Fecha</th><th>Categoría</th>
+        <h3 class="sec">Detalle de cada ${singular}</h3>
+        ${movimientosDetalle.length?`<div class="tabla-cont"><table><thead><tr><th>Fecha</th><th>Categoría</th>
           <th>Descripción</th><th class="num">C$</th><th class="num">US$</th><th>Anotado por</th>
           </tr></thead><tbody>`+
-          [...gastos].sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(v=>`<tr>
+          [...movimientosDetalle].sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(v=>`<tr>
             <td>${fecha(v.fecha)}</td><td>${esc(v.cat)||'—'}</td>
             <td style="white-space:normal">${esc(v.desc)||'—'}</td>
-            <td class="num neg">${nf(v.monto)}</td>
+            <td class="num ${esIngreso?'pos':'neg'}">${nf(v.monto)}</td>
             <td class="num" style="color:#6b7268">${nf(v.monto/D.config.tc)}</td>
             <td>${esc(v.usr)||'—'}</td></tr>`).join('')+
-          `</tbody><tfoot><tr><td colspan="3">TOTAL</td><td class="num">${nf(totalGastos)}</td>
-            <td class="num">${nf(totalGastos/D.config.tc)}</td><td></td></tr></tfoot></table></div>`:''}
+          `</tbody><tfoot><tr><td colspan="3">TOTAL</td><td class="num">${nf(totalDetalle)}</td>
+            <td class="num">${nf(totalDetalle/D.config.tc)}</td><td></td></tr></tfoot></table></div>`:''}
       </div>`;
     return;
   }
@@ -5014,9 +5018,17 @@ document.getElementById('eFiltro').addEventListener('change',tablaEmp);
     document.getElementById('qAviso').innerHTML='';}));
 ['movDe','movEt'].forEach(i=>document.getElementById(i).addEventListener('change',previsualizarMovimiento));
 document.getElementById('rTipo').addEventListener('change',()=>{mostrarCamposPeriodo();reporte();});
+function actualizarCategoriasReporte(){
+  const vista=document.getElementById('rVista').value, campo=document.getElementById('rCatGastoCampo');
+  campo.style.display=vista==='completo'?'none':'';
+  if(vista==='completo')return;
+  const ingreso=vista==='ingresos', sel=document.getElementById('rCatGasto');
+  document.getElementById('rCatGastoLabel').textContent=ingreso?'Categoría de ingreso':'Categoría de gasto';
+  sel.innerHTML=`<option value="">Todos los ${ingreso?'ingresos':'gastos'}</option>`+
+    (ingreso?CAT.Ingreso:CAT.Egreso).map(c=>`<option>${c}</option>`).join('');
+}
 document.getElementById('rVista').addEventListener('change',()=>{
-  document.getElementById('rCatGastoCampo').style.display=
-    document.getElementById('rVista').value==='gastos'?'':'none';
+  actualizarCategoriasReporte();
   reporte();
 });
 ['rAnio','rMes','rTrim','rSem','rDiaSemana','rDesde','rHasta','rCatGasto'].forEach(i=>
