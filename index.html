@@ -257,15 +257,19 @@ footer a{color:var(--verde)}
     <h2 style="font-size:18px;color:var(--verde-osc)">Dar de baja por pérdida</h2>
     <p class="ayuda" id="bajaQuien">—</p>
     <div class="aviso">El animal sale del inventario y su valor deja de contar como activo.
-      Si anotás la pérdida, queda en el Diario como egreso en "Pérdida de ganado".</div>
+      La pérdida queda en su historial y en Reportes → "Pérdidas del hato".
+      <strong>No es un gasto de caja:</strong> si nació en la finca, lo que costó criarlo ya está en el Diario.</div>
     <div class="frm">
       <div class="campo"><label>¿Qué pasó?</label><select id="bMotivo"></select></div>
       <div class="campo"><label>Fecha</label><input type="date" id="bFecha"></div>
-      <div class="campo"><label>Valor de la pérdida (C$)</label>
+      <div class="campo"><label>Valor de mercado perdido (C$)</label>
         <input type="number" id="bValor" min="0" step="1" value="0"></div>
-      <div class="campo"><label>¿Anotar la pérdida en el Diario?</label>
-        <select id="bDiario"><option value="1">Sí, como egreso</option>
-          <option value="0">No, solo sacarlo del inventario</option></select></div>
+      <div class="campo"><label>¿Cómo llegó a la finca?</label>
+        <select id="bDiario" onchange="document.getElementById('bCampoCosto').style.display=this.value==='1'?'':'none'">
+          <option value="0">Nació en la finca</option>
+          <option value="1">Fue comprado</option></select></div>
+      <div class="campo" id="bCampoCosto" style="display:none"><label>Lo que se pagó y no se recuperó (C$)</label>
+        <input type="number" id="bCosto" min="0" step="1" value="0"></div>
       <div class="campo" style="grid-column:1/-1"><label>Detalle (causa, n° de denuncia, quién lo reportó…)</label>
         <input type="text" id="bDetalle" maxlength="300"></div>
     </div>
@@ -3081,7 +3085,9 @@ function abrirBaja(id){
   document.getElementById('bMotivo').innerHTML=BAJAS.map(b=>`<option value="${b.v}">${b.n}</option>`).join('');
   document.getElementById('bFecha').value=hoyISO();
   document.getElementById('bValor').value=+a.valor||0;
-  document.getElementById('bDiario').value='1';
+  document.getElementById('bDiario').value='0';
+  document.getElementById('bCosto').value=0;
+  document.getElementById('bCampoCosto').style.display='none';
   document.getElementById('bDetalle').value='';
   document.getElementById('errBaja').classList.remove('on');
   document.getElementById('modalBaja').style.display='flex';
@@ -3097,23 +3103,30 @@ function guardarBaja(){
   const det=document.getElementById('bDetalle').value.trim();
   if(!f){err.textContent='Poné la fecha.';err.classList.add('on');return;}
   if(!isFinite(val)||val<0){err.textContent='El valor tiene que ser un número.';err.classList.add('on');return;}
-  if(diario&&val===0&&!confirm('El valor está en C$ 0, así que la pérdida en el Diario sería de cero.\n\n¿Seguir igual?'))return;
+  const costo=diario?parseFloat(document.getElementById('bCosto').value):0;
+  if(diario&&(!isFinite(costo)||costo<0)){err.textContent='Lo que se pagó tiene que ser un número.';err.classList.add('on');return;}
+  if(val===0&&!confirm('El valor de mercado está en C$ 0.\n\n¿Seguir igual?'))return;
   const et=etapa(a), quien=`${a.arete}${a.nombre?' ('+a.nombre+')':''}`;
   a.valor=val;
   a.estado=b.v;
   anotar(a,`${b.ev} siendo ${et}. Pérdida: C$ ${ni(val)}`+(det?`. Detalle: ${det}`:''),'salida',f);
-  if(diario&&val>0)
+  /* Solo un animal COMPRADO genera egreso, y por lo que se pagó, no por su valor de mercado.
+     Uno nacido en la finca no: su costo de crianza ya está en el Diario. */
+  if(diario&&costo>0)
     D.mov.push({id:uid(),fecha:f,tipo:'Egreso',cat:'Pérdida de ganado',
-      desc:`${b.desc} de ${quien}`+(det?` — ${det}`:''),monto:val,usr:USR.u});
+      desc:`${b.desc} de ${quien} (costo de compra no recuperado)`+(det?` — ${det}`:''),monto:costo,usr:USR.u});
   cerrarBaja();guardar();pintar();
-  alert(`Listo. ${quien} quedó dada de baja (${b.v.toLowerCase()})`+
-    (diario&&val>0?` y la pérdida de C$ ${ni(val)} quedó en el Diario.`:'.'));
+  alert(`Listo. ${quien} quedó dada de baja (${b.v.toLowerCase()}). `+
+    `Pérdida de C$ ${ni(val)} anotada en su historial y en Reportes.`+
+    (diario&&costo>0?` Además, C$ ${ni(costo)} del costo de compra quedaron como egreso en el Diario.`:''));
 }
 function reactivar(id){const a=D.ani.find(x=>x.id===id);if(!a)return;
   const eraBaja=esBaja(a.estado);
   a.estado='Activa';anotar(a,'Se reactivó en el hato','manejo');guardar();pintar();
   if(eraBaja)alert('Volvió al inventario. Si se había anotado la pérdida en el Diario, '+
     'borrá ese egreso a mano (categoría "Pérdida de ganado") para que no quede doble.');}
+/* valor de mercado perdido que quedó escrito en el historial al darlo de baja */
+const valorPerdido=h=>{const m=/Pérdida: C\$ ([\d,.]+)/.exec(h.t||'');return m?+m[1].replace(/,/g,''):0;};
 function borrarAni(id){
   const a=D.ani.find(x=>x.id===id);if(!a)return;
   const hijos=D.ani.filter(x=>x.madre&&a.arete&&x.madre.toLowerCase()===a.arete.toLowerCase());
@@ -4731,6 +4744,7 @@ function reporte(){
       <tr><td>Nacimientos registrados</td><td class="num">${nacidos.length}</td></tr>
       <tr><td>Animales vendidos</td><td class="num">${vendidos.length}</td></tr>
       <tr><td>Animales dados de baja (muerte, robo, etc.)</td><td class="num">${muertos.length}</td></tr>
+      <tr><td>Valor de mercado perdido (no es gasto de caja)</td><td class="num">C$ ${ni(muertos.reduce((s,x)=>s+valorPerdido(x.h),0))}</td></tr>
     </tbody></table></div>
     ${nacidos.length?`<h3 class="sec">Nacieron</h3>
       <div class="tabla-cont"><table><thead><tr><th>Arete</th><th>Sexo</th><th>Raza</th>
@@ -4740,6 +4754,17 @@ function reporte(){
           <td>${fecha(a.fnac)}</td><td>${esc(a.madre)||'—'}</td>
           <td class="num">${ni(a.valor||0)}</td></tr>`).join('')+
       `</tbody></table></div>`:''}
+    ${muertos.length?`<h3 class="sec">Pérdidas del hato</h3>
+      <p class="ayuda">Valor de mercado de los animales perdidos. No está en ingresos ni egresos:
+        no salió plata de la caja, es lo que se dejó de ganar.</p>
+      <div class="tabla-cont"><table><thead><tr><th>Arete</th><th>Fecha</th><th>Motivo</th>
+        <th class="num">Valor perdido C$</th></tr></thead><tbody>`+
+        muertos.sort((x,y)=>x.h.f.localeCompare(y.h.f)).map(x=>`<tr>
+          <td><strong>${esc(x.a.arete)}</strong>${x.a.nombre?' — '+esc(x.a.nombre):''}</td>
+          <td>${fecha(x.h.f)}</td><td>${esc(x.a.estado)}</td>
+          <td class="num">${ni(valorPerdido(x.h))}</td></tr>`).join('')+
+      `</tbody><tfoot><tr><td colspan="3">TOTAL</td>
+        <td class="num">${ni(muertos.reduce((s,x)=>s+valorPerdido(x.h),0))}</td></tr></tfoot></table></div>`:''}
     ${vendidos.length||muertos.length?`<h3 class="sec">Salieron del hato</h3>
       <div class="tabla-cont"><table><thead><tr><th>Arete</th><th>Fecha</th><th>Qué pasó</th>
         </tr></thead><tbody>`+
