@@ -3151,11 +3151,11 @@ function tablaHato(){
   if(!l.length){cont.innerHTML='<p class="vacio">No hay animales con estos filtros. Registrá el primero arriba.</p>';return;}
   const act=l.filter(a=>a.estado==='Activa');
   const val=act.reduce((s,a)=>s+ +(a.valor||0),0), lit=act.reduce((s,a)=>s+ +(a.litros||0),0);
-  cont.innerHTML=`<table><thead><tr><th>Arete</th><th>Lote</th><th>Nombre</th><th>Sexo</th><th>Raza</th>
+  cont.innerHTML=`<table><thead><tr><th>Acciones</th><th>Arete</th><th>Lote</th><th>Nombre</th><th>Sexo</th><th>Raza</th>
     <th>Nacimiento</th><th class="num">Edad</th><th>Categoría (automática)</th><th>Fase</th>
     <th>Reproducción</th>
     <th class="num">Partos</th><th class="num">Litros/día</th><th class="num">Valor C$</th>
-    <th>Madre</th><th></th></tr></thead><tbody>`+
+    <th>Madre</th></tr></thead><tbody>`+
     l.map(a=>{
       const e=mesesDesde(a.fnac),et=etapa(a),ac=a.estado==='Activa';
       const dp=diasParaParto(a);
@@ -3167,6 +3167,17 @@ function tablaHato(){
               (dp!==null?(dp<0?` (atrasado ${-dp} d)`:` (en ${dp} d)`):'')+`</span>`:'');
       }else if(a.sexo==='H'&&(+a.partos||0)>=1)repro='<span style="color:#6b7268;font-size:12.5px">vacía</span>';
       return `<tr style="${ac?'':'opacity:.55'}">
+        <td style="white-space:nowrap"><button class="mini" onclick="abrirFicha('${a.id}')"><strong>Ficha</strong></button>
+            <button class="mini" onclick="editarAnimal('${a.id}')">Editar</button>
+            ${ac?`${a.sexo==='H'?`<button class="mini" onclick="registrarMonta('${a.id}')">${a.prenada?'Se vació':'Monta'}</button>
+              <button class="mini" onclick="abrirParto('${a.id}')">Parió</button>`:''}
+             <button class="mini" onclick="alCarrito('${a.id}')" ${enCarrito(a.id)
+               ?'style="border-color:var(--verde);color:var(--verde);background:var(--verde-cl)"':''}>${
+               enCarrito(a.id)?'✓ En el lote':'Vender'}</button>
+             <button class="mini x" onclick="abrirBaja('${a.id}')">Dar de baja</button>
+             <button class="mini x" onclick="borrarAni('${a.id}')">Borrar</button>`
+            :`<button class="mini" onclick="reactivar('${a.id}')">Reactivar</button>
+              <button class="mini x" onclick="borrarAni('${a.id}')">Borrar</button>`}</td>
         <td><strong>${esc(a.arete)}</strong>${badgeClasificacion(a)}</td>
         <td><button class="mini" onclick="cambiarLote('${a.id}')">${a.lote?esc(nomLote(a.lote)):'sin lote'}</button></td>
         <td>${esc(a.nombre)||'—'}</td><td>${a.sexo==='H'?'Hembra':'Macho'}</td>
@@ -3186,20 +3197,9 @@ function tablaHato(){
           ?'<span style="color:#aaa" title="No se ordeña">—</span>'
           :`<button class="mini" onclick="editar('${a.id}','litros')">${nf(a.litros||0)}</button>`}</td>
         <td class="num"><button class="mini" onclick="editar('${a.id}','valor')">${ni(a.valor||0)}</button></td>
-        <td>${esc(a.madre)||'—'}</td>
-        <td><button class="mini" onclick="abrirFicha('${a.id}')"><strong>Ficha</strong></button>
-            <button class="mini" onclick="editarAnimal('${a.id}')">Editar</button>
-            ${ac?`${a.sexo==='H'?`<button class="mini" onclick="registrarMonta('${a.id}')">${a.prenada?'Se vació':'Monta'}</button>
-              <button class="mini" onclick="abrirParto('${a.id}')">Parió</button>`:''}
-             <button class="mini" onclick="alCarrito('${a.id}')" ${enCarrito(a.id)
-               ?'style="border-color:var(--verde);color:var(--verde);background:var(--verde-cl)"':''}>${
-               enCarrito(a.id)?'✓ En el lote':'Vender'}</button>
-             <button class="mini x" onclick="abrirBaja('${a.id}')">Dar de baja</button>
-             <button class="mini x" onclick="borrarAni('${a.id}')">Borrar</button>`
-            :`<button class="mini" onclick="reactivar('${a.id}')">Reactivar</button>
-              <button class="mini x" onclick="borrarAni('${a.id}')">Borrar</button>`}</td></tr>`;}).join('')+
-    `</tbody><tfoot><tr><td colspan="11">${act.length} animales activos</td>
-      <td class="num">${nf(lit)}</td><td class="num">${ni(val)}</td><td colspan="2"></td></tr></tfoot></table>
+        <td>${esc(a.madre)||'—'}</td></tr>`;}).join('')+
+    `</tbody><tfoot><tr><td colspan="12">${act.length} animales activos</td>
+      <td class="num">${nf(lit)}</td><td class="num">${ni(val)}</td><td></td></tr></tfoot></table>
     <p class="ayuda" style="margin-top:8px">La raza, el lote, los partos, los litros y el valor se cambian
       dándoles clic. En los machos adultos, la etapa también se cambia con clic (semental, engorde o inventario).</p>`;
 }
