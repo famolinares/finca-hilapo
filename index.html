@@ -251,6 +251,32 @@ footer a{color:var(--verde)}
   </div>
 </div>
 
+<div id="modalBaja" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);
+     z-index:90;align-items:center;justify-content:center;padding:16px;overflow-y:auto">
+  <div style="background:#fff;border-radius:12px;padding:22px;max-width:520px;width:100%">
+    <h2 style="font-size:18px;color:var(--verde-osc)">Dar de baja por pérdida</h2>
+    <p class="ayuda" id="bajaQuien">—</p>
+    <div class="aviso">El animal sale del inventario y su valor deja de contar como activo.
+      Si anotás la pérdida, queda en el Diario como egreso en "Pérdida de ganado".</div>
+    <div class="frm">
+      <div class="campo"><label>¿Qué pasó?</label><select id="bMotivo"></select></div>
+      <div class="campo"><label>Fecha</label><input type="date" id="bFecha"></div>
+      <div class="campo"><label>Valor de la pérdida (C$)</label>
+        <input type="number" id="bValor" min="0" step="1" value="0"></div>
+      <div class="campo"><label>¿Anotar la pérdida en el Diario?</label>
+        <select id="bDiario"><option value="1">Sí, como egreso</option>
+          <option value="0">No, solo sacarlo del inventario</option></select></div>
+      <div class="campo" style="grid-column:1/-1"><label>Detalle (causa, n° de denuncia, quién lo reportó…)</label>
+        <input type="text" id="bDetalle" maxlength="300"></div>
+    </div>
+    <div class="acciones" style="margin-top:18px">
+      <button class="b" onclick="guardarBaja()">Dar de baja</button>
+      <button class="b gris" onclick="cerrarBaja()">Cancelar</button>
+    </div>
+    <div class="err" id="errBaja"></div>
+  </div>
+</div>
+
 <!-- ==================== APP ==================== -->
 <header>
   <div class="wrap fila">
@@ -414,7 +440,7 @@ footer a{color:var(--verde)}
         <div class="campo"><label>Ver</label>
           <select id="hFiltro">
             <option value="Activa">Solo activos</option>
-            <option value="">Todos (incluye vendidos y muertos)</option>
+            <option value="">Todos (incluye vendidos y dados de baja)</option>
             <option value="salida">Solo los marcados DE SALIDA</option>
           </select></div>
         <div class="campo"><label>Lote</label><select id="hLote"><option value="">Todos</option></select></div>
@@ -531,7 +557,7 @@ footer a{color:var(--verde)}
         <div class="campo"><label>Ver</label>
           <select id="invVer">
             <option value="activo">Solo los que están en la finca</option>
-            <option value="todos">Incluir vendidos y muertos</option>
+            <option value="todos">Incluir vendidos y dados de baja</option>
           </select></div>
         <div class="campo"><button class="b gris" onclick="expandirTodo()">Abrir todo</button></div>
         <div class="campo"><button class="b gris" onclick="cerrarTodo()">Cerrar todo</button></div>
@@ -736,6 +762,7 @@ footer a{color:var(--verde)}
             <option>Combustible</option>
             <option>Mantenimiento y gastos fijos</option>
             <option>Gastos extraordinarios</option>
+            <option>Pérdida de ganado</option>
           </select></div>
 
         <div class="campo"><label>Tipo de reporte</label>
@@ -970,7 +997,15 @@ const DEF={config:{tc:36.6243,destete:6,vaquilla:12,vientre:18,partos:5,litrosMi
            lotes:JSON.parse(JSON.stringify(LOTES_DEF)),mov:[],ani:[],emp:[],planillas:[],
            carrito:[],ventas:[],bitacora:[],catalogoTrat:[],tratamientos:[]};
 const CAT={Ingreso:['Leche','Venta de ganado','Otros ingresos'],
-           Egreso:['Planilla','Sanidad e insumos','Combustible','Mantenimiento y gastos fijos','Gastos extraordinarios']};
+           Egreso:['Planilla','Sanidad e insumos','Combustible','Mantenimiento y gastos fijos','Gastos extraordinarios','Pérdida de ganado']};
+/* Motivos de baja: cada uno es un estado del animal. 'Muerta' ya existía. */
+const BAJAS=[{v:'Muerta',n:'Se murió',ev:'Murió',desc:'Muerte'},
+             {v:'Robada',n:'Se la robaron',ev:'Se la robaron',desc:'Robo'},
+             {v:'Sacrificada',n:'Se mató / sacrificó',ev:'Se sacrificó',desc:'Sacrificio'},
+             {v:'Extraviada',n:'Se perdió / extravió',ev:'Se extravió',desc:'Extravío'},
+             {v:'Baja',n:'Otro motivo',ev:'Se dio de baja',desc:'Baja'}];
+const ESTADOS_BAJA=BAJAS.map(b=>b.v);
+const esBaja=e=>ESTADOS_BAJA.includes(e);
 const TODAS=[...CAT.Ingreso,...CAT.Egreso];
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 /* CATEGORÍA: qué es el animal. Sale sola de la fecha de nacimiento
@@ -2419,7 +2454,7 @@ function editarAnimal(id){
       <div class="campo"><label>Valor comercial (C$)</label>
         <input type="number" id="edValor" min="0" step="1" value="${+a.valor||0}"></div>
       <div class="campo"><label>Estado</label><select id="edEstado">
-        ${opt('Activa','En la finca',a.estado)}${opt('Vendida','Vendida',a.estado)}${opt('Muerta','Muerta',a.estado)}</select></div>
+        ${opt('Activa','En la finca',a.estado)}${opt('Vendida','Vendida',a.estado)}${BAJAS.map(b=>opt(b.v,b.v==='Baja'?'Dada de baja':b.v,a.estado)).join('')}</select></div>
       <div class="campo" style="grid-column:span 2"><label>Observaciones</label>
         <input type="text" id="edObs" value="${esc(a.obs)}"></div>
     </div>`);
@@ -3035,20 +3070,50 @@ function vender(id){
   guardar();pintar();
   alert('Listo. La venta quedó anotada en el Diario como ingreso.');
 }
-function morir(id){
+let BAJA_ID=null;
+function morir(id){abrirBaja(id);}   // por compatibilidad con botones viejos
+function abrirBaja(id){
   const a=D.ani.find(x=>x.id===id);if(!a)return;
-  if(!confirm(`¿Marcar ${a.arete} como muerta?\n\nSale del inventario y su valor deja de contar como activo.`))return;
-  const et=etapa(a);
-  a.estado='Muerta';
-  const causa=prompt('¿De qué murió? (opcional, queda en el historial)','');
-  anotar(a,`Murió siendo ${et}`+(causa&&causa.trim()?`. Causa: ${causa.trim()}`:''),'salida');
-  if(confirm('¿Querés anotar la pérdida como gasto extraordinario en el Diario?'))
-    D.mov.push({id:uid(),fecha:hoyISO(),tipo:'Egreso',cat:'Gastos extraordinarios',
-      desc:`Muerte de ${a.arete}${a.nombre?' ('+a.nombre+')':''}`,monto:+a.valor||0,usr:USR.u});
-  guardar();pintar();
+  if(a.estado!=='Activa')return alert(`${a.arete} ya no está activa (${a.estado}).`);
+  BAJA_ID=id;
+  document.getElementById('bajaQuien').textContent=
+    `${a.arete}${a.nombre?' — '+a.nombre:''} · ${etapa(a)}`;
+  document.getElementById('bMotivo').innerHTML=BAJAS.map(b=>`<option value="${b.v}">${b.n}</option>`).join('');
+  document.getElementById('bFecha').value=hoyISO();
+  document.getElementById('bValor').value=+a.valor||0;
+  document.getElementById('bDiario').value='1';
+  document.getElementById('bDetalle').value='';
+  document.getElementById('errBaja').classList.remove('on');
+  document.getElementById('modalBaja').style.display='flex';
 }
-function reactivar(id){const a=D.ani.find(x=>x.id===id);
-  if(a){a.estado='Activa';anotar(a,'Se reactivó en el hato','manejo');guardar();pintar();}}
+function cerrarBaja(){document.getElementById('modalBaja').style.display='none';BAJA_ID=null;}
+function guardarBaja(){
+  const a=D.ani.find(x=>x.id===BAJA_ID);if(!a)return cerrarBaja();
+  const err=document.getElementById('errBaja');
+  const b=BAJAS.find(x=>x.v===document.getElementById('bMotivo').value)||BAJAS[0];
+  const f=document.getElementById('bFecha').value;
+  const val=parseFloat(document.getElementById('bValor').value);
+  const diario=document.getElementById('bDiario').value==='1';
+  const det=document.getElementById('bDetalle').value.trim();
+  if(!f){err.textContent='Poné la fecha.';err.classList.add('on');return;}
+  if(!isFinite(val)||val<0){err.textContent='El valor tiene que ser un número.';err.classList.add('on');return;}
+  if(diario&&val===0&&!confirm('El valor está en C$ 0, así que la pérdida en el Diario sería de cero.\n\n¿Seguir igual?'))return;
+  const et=etapa(a), quien=`${a.arete}${a.nombre?' ('+a.nombre+')':''}`;
+  a.valor=val;
+  a.estado=b.v;
+  anotar(a,`${b.ev} siendo ${et}. Pérdida: C$ ${ni(val)}`+(det?`. Detalle: ${det}`:''),'salida',f);
+  if(diario&&val>0)
+    D.mov.push({id:uid(),fecha:f,tipo:'Egreso',cat:'Pérdida de ganado',
+      desc:`${b.desc} de ${quien}`+(det?` — ${det}`:''),monto:val,usr:USR.u});
+  cerrarBaja();guardar();pintar();
+  alert(`Listo. ${quien} quedó dada de baja (${b.v.toLowerCase()})`+
+    (diario&&val>0?` y la pérdida de C$ ${ni(val)} quedó en el Diario.`:'.'));
+}
+function reactivar(id){const a=D.ani.find(x=>x.id===id);if(!a)return;
+  const eraBaja=esBaja(a.estado);
+  a.estado='Activa';anotar(a,'Se reactivó en el hato','manejo');guardar();pintar();
+  if(eraBaja)alert('Volvió al inventario. Si se había anotado la pérdida en el Diario, '+
+    'borrá ese egreso a mano (categoría "Pérdida de ganado") para que no quede doble.');}
 function borrarAni(id){
   const a=D.ani.find(x=>x.id===id);if(!a)return;
   const hijos=D.ani.filter(x=>x.madre&&a.arete&&x.madre.toLowerCase()===a.arete.toLowerCase());
@@ -3129,7 +3194,7 @@ function tablaHato(){
              <button class="mini" onclick="alCarrito('${a.id}')" ${enCarrito(a.id)
                ?'style="border-color:var(--verde);color:var(--verde);background:var(--verde-cl)"':''}>${
                enCarrito(a.id)?'✓ En el lote':'Vender'}</button>
-             <button class="mini x" onclick="morir('${a.id}')">Murió</button>
+             <button class="mini x" onclick="abrirBaja('${a.id}')">Dar de baja</button>
              <button class="mini x" onclick="borrarAni('${a.id}')">Borrar</button>`
             :`<button class="mini" onclick="reactivar('${a.id}')">Reactivar</button>
               <button class="mini x" onclick="borrarAni('${a.id}')">Borrar</button>`}</td></tr>`;}).join('')+
@@ -3448,8 +3513,8 @@ function invGrupos(){
   l.forEach(a=>{(g[clave(a)]=g[clave(a)]||[]).push(a);});
   /* orden natural según el criterio */
   let orden;
-  if(por==='categoria')orden=[...ETAPAS,'Vendida','Muerta','Falta fecha de nacimiento'];
-  else if(por==='fase')orden=[...FASES,'Vendida','Muerta','—'];
+  if(por==='categoria')orden=[...ETAPAS,'Vendida',...ESTADOS_BAJA,'Falta fecha de nacimiento'];
+  else if(por==='fase')orden=[...FASES,'Vendida',...ESTADOS_BAJA,'—'];
   else if(por==='lote')orden=[...D.lotes.map(x=>x.nombre),'Sin lote asignado'];
   else if(por==='sexo')orden=['Hembras','Machos'];
   else orden=Object.keys(g).sort((a,b)=>a.localeCompare(b,'es'));
@@ -4501,7 +4566,7 @@ function reporte(){
   const evs=[];
   D.ani.forEach(a=>(a.hist||[]).forEach(h=>{
     if(h.tipo==='salida'&&enRango(h.f,P.ini,P.fin))evs.push({a,h});}));
-  const vendidos=evs.filter(x=>/vendi/i.test(x.h.t)), muertos=evs.filter(x=>/muri/i.test(x.h.t));
+  const vendidos=evs.filter(x=>/vendi/i.test(x.h.t)), muertos=evs.filter(x=>!/vendi/i.test(x.h.t));
   const partos=[];
   D.ani.forEach(a=>(a.hist||[]).forEach(h=>{
     if(h.tipo==='parto'&&/Parió/.test(h.t)&&enRango(h.f,P.ini,P.fin))partos.push({a,h});}));
@@ -4665,7 +4730,7 @@ function reporte(){
       <tr><td>Partos</td><td class="num">${partos.length}</td></tr>
       <tr><td>Nacimientos registrados</td><td class="num">${nacidos.length}</td></tr>
       <tr><td>Animales vendidos</td><td class="num">${vendidos.length}</td></tr>
-      <tr><td>Animales muertos</td><td class="num">${muertos.length}</td></tr>
+      <tr><td>Animales dados de baja (muerte, robo, etc.)</td><td class="num">${muertos.length}</td></tr>
     </tbody></table></div>
     ${nacidos.length?`<h3 class="sec">Nacieron</h3>
       <div class="tabla-cont"><table><thead><tr><th>Arete</th><th>Sexo</th><th>Raza</th>
